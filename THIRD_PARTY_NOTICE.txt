@@ -1,0 +1,5 @@
+Third-party component:
+hanzi_lookup by Gabor L. Ugray (gugray)
+https://github.com/gugray/hanzi_lookup
+Free/open-source browser-based Chinese handwriting recognition in Rust/WebAssembly.
+Please retain upstream license and attribution when redistributing.

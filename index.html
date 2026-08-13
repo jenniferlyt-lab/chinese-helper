@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>中文小助手｜学生版</title>
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.28.2/dist/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<!-- Browser-side Chinese handwriting engine from gugray/hanzi_lookup -->
+<script src="https://gugray.github.io/hanzi_lookup/hanzi_lookup.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f8ff;color:#172033;font-family:Arial,"Noto Sans SC",sans-serif}
+.wrap{max-width:900px;margin:auto;padding:16px}.hero{text-align:center;padding:8px 0 16px}
+h1{font-size:30px;margin:4px}.sub{color:#64748b}.card{background:#fff;border:1px solid #dbe3ef;border-radius:22px;padding:18px;margin:12px 0;box-shadow:0 5px 18px #00000008}
+h2{font-size:20px;margin:0 0 10px}.input{width:100%;min-height:90px;border:2px solid #cbd5e1;border-radius:16px;padding:14px;font-size:25px;outline:0}
+.row{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}button,.upload{border:0;border-radius:14px;padding:12px 17px;font-size:16px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff}
+button.gray,.upload{background:#eef4ff;color:#1d4ed8;border:1px solid #bfdbfe}.result{text-align:center;display:none}
+.char{font-size:76px;font-weight:800}.py{font-size:31px;color:#1d4ed8;font-weight:800}.ms{font-size:23px;margin:7px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pad{width:100%;height:310px;border:3px dashed #b7c6da;border-radius:18px;background:#fff;touch-action:none}
+.status{color:#64748b;font-size:14px;min-height:21px;margin-top:8px}.candidates{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.cand{font-size:32px;background:#f8fafc;color:#111827;border:1px solid #dbe3ef}.hint{color:#475569;line-height:1.7}
+input[type=file]{display:none}.note{font-size:13px;color:#64748b;line-height:1.6}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.char{font-size:64px}.py{font-size:27px}.input{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero"><h1>📚 中文小助手</h1><div class="sub">不会打字？可以直接 ✍️ 手写，也可以 📷 拍照识字。</div></header>
+
+<section class="card"><h2>🔎 输入中文字</h2>
+<textarea id="txt" class="input" placeholder="例如：学校、朋友、太阳"></textarea>
+<div class="row"><button onclick="lookup()">查询</button><button onclick="speak()">🔊 播放普通话</button><button class="gray" onclick="clearAll()">清除</button></div>
+</section>
+
+<section id="result" class="card result">
+<div id="char" class="char"></div><div id="py" class="py"></div><div id="ms" class="ms"></div>
+</section>
+
+<div class="grid">
+<section class="card"><h2>✍️ 中文手写识字</h2>
+<div class="hint">直接用手指、触控笔或鼠标写一个中文字，再按「自动识别」。</div>
+<canvas id="pad" class="pad" width="900" height="620"></canvas>
+<div class="row"><button onclick="recognize()">🤖 自动识别</button><button class="gray" onclick="clearPad()">清除</button></div>
+<div id="hs" class="status">正在准备中文手写识别……</div>
+<div id="cand" class="candidates"></div>
+<div class="note">识别在浏览器内完成，不需要 Hugging Face Pro，也不依赖学生设备的 Handwriting API。识别核心采用开源 hanzi_lookup WebAssembly。</div>
+</section>
+
+<section class="card"><h2>📷 拍照识字</h2>
+<div class="hint">拍课本、练习或图片上的中文字。</div>
+<label class="upload" for="photo">📷 拍照 / 选择照片</label>
+<input id="photo" type="file" accept="image/*" capture="environment">
+<div id="ocr" class="status"></div>
+</section>
+</div>
+
+<section class="card"><h2>💡 学生使用方法</h2>
+<div class="hint">① 不会打字 → ✍️ 手写　② 手写不清楚 → 📷 拍照　③ 看拼音　④ 听普通话　⑤ 看马来文意思</div></section>
+</div>
+
+<script>
+const dict={"学":"belajar","校":"sekolah","学校":"sekolah","朋友":"kawan","太阳":"matahari","蓝天":"langit biru","小鸟":"burung kecil","读书":"membaca buku","写字":"menulis","画画":"melukis","唱歌":"menyanyi","睡觉":"tidur","跑步":"berlari","坐":"duduk","玩":"bermain","山":"gunung","桥":"jambatan","森林":"hutan","老师":"guru","学生":"murid","家":"rumah","花":"bunga","水":"air","书":"buku","鸟":"burung","天":"langit / hari","人":"orang","手":"tangan","大":"besar","小":"kecil","好":"baik","看":"melihat / membaca","吃":"makan","喝":"minum","来":"datang","去":"pergi"};
+const $=id=>document.getElementById(id);
+
+function lookup(){
+ const t=$("txt").value.trim();if(!t)return;
+ $("result").style.display="block";$("char").textContent=t;
+ try{$("py").textContent=pinyinPro.pinyin(t,{toneType:"symbol"})}catch(e){$("py").textContent="—"}
+ $("ms").textContent=dict[t]||[...t].map(c=>dict[c]).filter(Boolean).join("；")||"暂时没有内置马来文释义";
+}
+function speak(){
+ const t=$("txt").value.trim();if(!t)return;
+ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);
+ u.lang="zh-CN";u.rate=.82;speechSynthesis.speak(u);
+}
+function clearAll(){$("txt").value="";$("result").style.display="none";$("cand").innerHTML=""}
+
+let wasmReady=false;
+function startHanziLookup(){
+ if(typeof wasm_bindgen==="undefined"){
+   $("hs").textContent="手写识别库加载失败，请检查网络后刷新。";return;
+ }
+ wasm_bindgen("https://gugray.github.io/hanzi_lookup/hanzi_lookup_bg.wasm")
+ .then(()=>{wasmReady=true;$("hs").textContent="✅ 中文手写识别已准备好！写一个字试试看。"})
+ .catch(e=>{$("hs").textContent="手写识别模型加载失败，请刷新页面。";console.error(e)});
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",startHanziLookup);else startHanziLookup();
+
+const c=$("pad"),ctx=c.getContext("2d");let drawing=false,strokes=[],cur=[];
+function pos(e){const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height}}
+c.onpointerdown=e=>{drawing=true;cur=[];const p=pos(e);cur.push(p);ctx.beginPath();ctx.moveTo(p.x,p.y);c.setPointerCapture(e.pointerId)}
+c.onpointermove=e=>{if(!drawing)return;const p=pos(e);cur.push(p);ctx.lineWidth=14;ctx.lineCap="round";ctx.lineJoin="round";ctx.lineTo(p.x,p.y);ctx.stroke()}
+c.onpointerup=()=>{if(drawing){drawing=false;if(cur.length>1)strokes.push(cur)}}
+c.onpointercancel=()=>drawing=false;
+
+function clearPad(){ctx.clearRect(0,0,c.width,c.height);strokes=[];$("cand").innerHTML="";$("hs").textContent=wasmReady?"写一个中文字，然后按「自动识别」。":"手写识别库尚未准备好。"}
+function recognize(){
+ if(!strokes.length){$("hs").textContent="请先写一个中文字。";return}
+ if(!wasmReady){$("hs").textContent="手写识别库尚未准备好，请稍等或刷新。";return}
+ try{
+   const input=strokes.map(s=>s.map(p=>[p.x,p.y]));
+   const raw=wasm_bindgen.lookup(input,8);
+   const results=JSON.parse(raw);
+   $("cand").innerHTML="";
+   results.forEach(r=>{
+     const b=document.createElement("button");b.className="cand";b.textContent=r.hanzi;
+     b.title="score: "+r.score;
+     b.onclick=()=>{$("txt").value=r.hanzi;lookup();$("hs").textContent="已选择："+r.hanzi};
+     $("cand").appendChild(b);
+   });
+   $("hs").textContent=results.length?"请选择正确的字：":"没有识别到，请写大一点再试。";
+ }catch(e){console.error(e);$("hs").textContent="识别失败，请清除后重新写。";}
+}
+
+$("photo").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ $("ocr").textContent="正在识别……";
+ try{
+  const r=await Tesseract.recognize(f,"chi_sim",{logger:x=>{if(x.status==="recognizing text")$("ocr").textContent="识别中 "+Math.round(x.progress*100)+"%"}});
+  const s=r.data.text.replace(/\s+/g,"").trim();
+  $("ocr").textContent=s?"识别完成":"没有识别到清楚的中文字";
+  if(s){$("txt").value=s;lookup()}
+ }catch(e){$("ocr").textContent="识别失败，请重新拍摄清楚的照片。";}
+};
+</script>
+</body>
+</html>
